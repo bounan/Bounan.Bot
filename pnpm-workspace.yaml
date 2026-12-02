@@ -21,7 +21,7 @@ catalog:
   "@lightweight-clients/shikimori-graphql-api-lightweight-client": 1.2.0
   "@lightweight-clients/telegram-bot-api-lightweight-client": 10.4.0
   "@types/aws-lambda": 8.10.164
-  "@types/node": 25.9.12
+  "@types/node": 26.6.11
   "@vitest/coverage-v8": 5.1.2
   "@vitest/ui": 5.1.2
   aws-cdk: 2.1149.0
