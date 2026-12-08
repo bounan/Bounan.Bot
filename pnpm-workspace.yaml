@@ -9,17 +9,17 @@ allowBuilds:
 blockExoticSubdeps: true
 
 overrides:
-  "@smithy/types": 4.20.0
+  "@smithy/types": 4.21.0
 
 catalog:
-  "@biomejs/biome": 2.6.9
-  "@aws-sdk/client-dynamodb": 3.1178.0
-  "@aws-sdk/client-lambda": 3.1178.0
-  "@aws-sdk/client-ssm": 3.1178.0
-  "@aws-sdk/lib-dynamodb": 3.1178.0
+  "@biomejs/biome": 2.6.10
+  "@aws-sdk/client-dynamodb": 3.1185.0
+  "@aws-sdk/client-lambda": 3.1185.0
+  "@aws-sdk/client-ssm": 3.1185.0
+  "@aws-sdk/lib-dynamodb": 3.1185.0
   "@lightweight-clients/jikan-api-lightweight-client": 4.0.2
   "@lightweight-clients/shikimori-graphql-api-lightweight-client": 1.2.0
-  "@lightweight-clients/telegram-bot-api-lightweight-client": 10.4.0
+  "@lightweight-clients/telegram-bot-api-lightweight-client": 10.5.0
   "@types/aws-lambda": 8.10.164
   "@types/node": 26.6.11
   "@vitest/coverage-v8": 5.1.2
@@ -30,7 +30,7 @@ catalog:
   constructs: 10.8.1
   cross-env: 10.1.0
   jiti: 2.7.0
-  knip: 6.48.0
+  knip: 6.51.1
   npm-run-all2: 9.1.0
   typescript: 7.0.2
   vitest: 5.1.2
