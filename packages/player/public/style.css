@@ -59,10 +59,6 @@ button:disabled {
   cursor: default;
 }
 
-a {
-  color: var(--tg-theme-link-color, #2481cc);
-}
-
 #status {
   min-height: 1.5em;
 }
