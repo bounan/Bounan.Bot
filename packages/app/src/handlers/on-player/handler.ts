@@ -1,9 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 
-import { makeLambdaRequest } from '../../../../../third-party/common/ts/runtime/lambda-client';
 import { searchAnime } from '../../api-clients/cached-shikimori-client';
 import { config, initConfig } from '../../config/config';
 import { UserStatus } from '../../shared/database/entities/user-status';
@@ -18,6 +18,8 @@ type PublishedEpisode = { episode: number; threadId: number; messageId: number }
 type ReadResult = { episodes: PublishedEpisode[]; next?: number };
 
 const ssm = new SSMClient();
+const lambda = new LambdaClient();
+const decoder = new TextDecoder();
 let cachedSecret: { value: string; expires: number } | undefined;
 
 const getSecret = async (): Promise<string> => {
@@ -65,12 +67,20 @@ const isActiveUser = async (userId: number): Promise<boolean> => {
   return result.Item?.status === UserStatus.ACTIVE;
 };
 
+const invoke = async <T>(functionName: string, payload: unknown): Promise<T> => {
+  const result = await lambda.send(new InvokeCommand({ FunctionName: functionName, Payload: JSON.stringify(payload) }));
+  if (result.FunctionError || !result.Payload) {
+    throw new Error('Upstream Lambda invocation failed');
+  }
+  return JSON.parse(decoder.decode(result.Payload)) as T;
+};
+
 const readPublished = async (request: ReadRequest): Promise<ReadResult> => {
   const functionName = process.env.PLAYER_READ_FUNCTION_NAME;
   if (!functionName) {
     throw new Error('Player read function is not configured');
   }
-  return makeLambdaRequest<ReadRequest, ReadResult>(functionName, request);
+  return invoke<ReadResult>(functionName, request);
 };
 
 const execute = async (request: PlayerRequest): Promise<unknown> => {
@@ -92,11 +102,9 @@ const execute = async (request: PlayerRequest): Promise<unknown> => {
 
   const { myAnimeListId, dub } = request;
   const readRequest =
-    request.operation === 'episodes' ? { myAnimeListId, dub, after: request.after } : {
-      myAnimeListId,
-      dub,
-      episode: request.episode,
-    };
+    request.operation === 'episodes'
+      ? { myAnimeListId, dub, after: request.after }
+      : { myAnimeListId, dub, episode: request.episode };
   const result = await readPublished(readRequest);
   const group = config.value.telegram.publisherGroupName;
   if (!/^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(group)) {
@@ -140,7 +148,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
       if (!functionName) {
         throw new Error('Webhook function is not configured');
       }
-      const result = await makeLambdaRequest<{ body: string }, { statusCode: number }>(functionName, {
+      const result = await invoke<{ statusCode: number }>(functionName, {
         body: JSON.stringify(update),
       });
       return response(result.statusCode === 202 ? 202 : 502, {});

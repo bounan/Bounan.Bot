@@ -33,16 +33,18 @@ form {
 }
 
 input,
+select,
 button {
   box-sizing: border-box;
   width: 100%;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--tg-theme-hint-color, #888);
   border-radius: 10px;
   font: inherit;
 }
 
-input {
+input,
+select {
   color: inherit;
   background: var(--tg-theme-secondary-bg-color, #eee);
 }
@@ -54,9 +56,30 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+select:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.choices,
+.episodes {
+  display: grid;
+  gap: 8px;
+}
+
+.choices button {
+  text-align: left;
+}
+
+.episodes {
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  margin-bottom: 12px;
+}
+
+.episodes button[aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 
 #status {
@@ -65,6 +88,12 @@ button:disabled {
 
 #player {
   margin: 16px 0;
+}
+
+details {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tg-theme-hint-color, #888);
 }
 
 [hidden] {

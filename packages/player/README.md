@@ -1,72 +1,121 @@
 # Bounan Player
 
-Experimental Telegram Mini App in the Bounan.Bot monorepo. The first milestone validates Telegram Post Widget playback
-and tgcloud RPC with public posts that the tester has permission to use. This is not the production library yet.
+Telegram-hosted Mini App in the Bounan.Bot monorepo. The AWS Bot remains the application facade and
+AniMan remains the owner of publishing details. Only public posts that the user has permission to view
+are supported; the player does not download or proxy video.
 
-## Development
+## Architecture
 
-From the repository root:
+```text
+Mini App -> Telegram Serverless RPC -> Bot API /player -> existing Users and Library tables
+                                                      -> Shikimori (existing search client)
+                                                      -> AniMan PlayerRead Lambda -> existing Videos table
+Mini App -> Telegram Post Widget (public video, no video traffic through AWS)
+Optional webhook relay: Telegram Cloud handlers -> /player/relay -> existing AWS webhook Lambda
+```
+
+No new database, static catalog, S3, or CDN. Telegram KV stores only one bridge configuration record,
+and cache stores short-lived per-user rate counters. AWS keeps the same secret in a SecureString SSM parameter.
+The API returns only public post references and display metadata. It refuses unknown or suspended users;
+users must have started the Bot. The verified tgcloud user ID overrides any user ID supplied by the browser.
+Public posts themselves are not private or protected by this authorization.
+
+## Local checks
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run textgen
 pnpm exec vitest run --project player --coverage.enabled=false
-pnpm lint
+pnpm exec vitest run --project app packages/app/src/handlers/on-player --coverage.enabled=false
+pnpm run typecheck
+pnpm run lint
+pnpm run knip
 ```
 
-No additional runtime or package dependencies. The tgcloud runtime uses JavaScript ES modules and the platform-provided
-`sdk`; the browser uses the official Telegram Mini Apps SDK. Do not add Node/AWS SDK dependencies to tgcloud modules.
+No new dependencies. Telegram Cloud uses platform-provided SDK modules. The AWS player API uses standard
+Node.js Lambda for the timing-safe secret comparison; other handlers retain the existing LLRT runtime.
 
-## Test deployment
+## Production deployment (manual opt-in)
 
-**Use a separate test bot.** Telegram Serverless manages the bot's webhook. Do not enable it for the existing production
-bot, run webhook sync, or perform an automatic deployment until a migration plan has been verified.
+The project owner can test directly against production. The following steps deliberately do not execute automatically
+from a branch push. Record the current webhook URL before enabling Serverless; it may replace the AWS webhook.
 
-1. Create a test bot, enable Serverless in BotFather and obtain a CLI access token.
-2. From `packages/player`, run the following commands (CLI pinned to the documented release).
-3. Set the generated HTTPS address as the test bot's Mini App URL in BotFather.
-4. Open the Mini App and paste a public post containing an authorized test video.
+1. Review and deploy AniMan branch `feature/player-read-api` in the same AWS account and region as the Bot
+   (production workflow uses `eu-north-1`). Its stack exports `bounan:PlayerReadFunctionName`.
+   The new function has read-only DynamoDB permissions and does not invoke downloads or publish SNS events.
+2. Generate a random 32-byte secret (64 lowercase hex characters) with `openssl rand -hex 32`.
+   Store it in SSM as a SecureString named `/bounan/bot/player/bridge-secret` in the same region.
+   Do not commit the secret, place it in a frontend asset, or use a CDK output for it.
+3. Deploy the Bot with the opt-in context (from the repository root, after dependency install and textgen):
+
+```sh
+pnpm --filter infra cdk:diff -c enablePlayer=true
+pnpm --filter infra cdk:deploy -c enablePlayer=true --require-approval broadening
+```
+
+   Review the diff before approving. Record the `PlayerApiUrl` output (ends with `/player`).
+   The new routes are authenticated with the bridge secret. The existing root webhook route is unchanged.
+   Keep the same context on subsequent CDK deployments or CloudFormation will remove the player routes.
+   Set it persistently in the approved production deployment configuration after validation.
+
+4. In BotFather, enable Serverless for the production bot and obtain the separate CLI access token.
+   Save the current AWS webhook URL first (Bot API getWebhookInfo). Do not share either token in chat or git.
+   From `packages/player`:
 
 ```sh
 pnpm dlx @tgcloud/cli@0.3.0 login
+pnpm dlx @tgcloud/cli@0.3.0 fetch
 pnpm dlx @tgcloud/cli@0.3.0 status
-pnpm dlx @tgcloud/cli@0.3.0 run endpoints/resolvePost '{"link":"https://t.me/test_group/123"}' --ctx '{"initData":{"user":{"id":1}}}'
-pnpm dlx @tgcloud/cli@0.3.0 push
+pnpm dlx @tgcloud/cli@0.3.0 webhook
 ```
 
-The CLI's local state and credentials must not be committed. No AWS secrets or URLs are sent to the frontend.
-There are no update handlers, database migrations or production deployment workflows in this preview.
+5. Provision the bridge via the local task without deploying that task. It writes one KV record and returns no secret.
+   Use a local shell without tracing or command logging. Substitute the actual values securely; command arguments may
+   briefly be visible to local processes. Do not copy secret-bearing commands into CI logs or issue comments.
 
-### Acceptance checklist
-
-- [ ] A typical full-length video plays, seeks and enters fullscreen in Android, iOS and Desktop Mini Apps.
-- [ ] A video from a public forum topic embeds using the message ID (topic URL remains the fallback).
-- [ ] Invalid or private references are rejected; unavailable widgets have a usable original-post link.
-- [ ] Actual Telegram SDK RPC succeeds; requests without valid init data are rejected by the platform.
-- [ ] The production Bot webhook remains unchanged.
-
-## Next milestone: application API
-
-Keep the AWS Bot and the Mini App in this repository with independent runtime/deployment boundaries.
-Reuse existing Bot application clients and DynamoDB tables. Do not create a duplicate catalog or Telegram SQLite database.
-
-```text
-Mini App -> tgcloud endpoints -> authenticated Bot application API -> existing Bot/AniMan/Loan APIs
-         -> Telegram Post Widget (public, authorized media)
+```sh
+# Set PLAYER_API_URL and PLAYER_BRIDGE_SECRET in your local shell securely.
+pnpm dlx @tgcloud/cli@0.3.0 run tasks/configureBridge "$(node -e 'process.stdout.write(JSON.stringify({url:process.env.PLAYER_API_URL,secret:process.env.PLAYER_BRIDGE_SECRET}))')"
+unset PLAYER_BRIDGE_SECRET
 ```
 
-Proposed operations: search titles, read registered dubs, list published episodes, resolve a published episode.
-Use a read-only AniMan lookup: the current get-anime handler can register missing episodes, increase priority and emit SNS.
-Never call it on passive browsing or polling. A future explicit download request is a separate write operation.
+6. Deploy only the intended modules and static files. Targeted pushes do not delete existing cloud modules:
 
-The production API must validate the authenticated server-to-server request, use the verified Telegram user ID from
-the endpoint context, enforce Bot user status (including suspended users), and return only safe display fields
-and published message references. Do not return source channel IDs, signed provider links or credentials.
-Do not accept arbitrary upstream URLs from the browser. Confirm tgcloud secret provisioning and HTTP authentication
-before exposing any AWS endpoint. Fetch current publishing details because Publisher reorderEpisodes can change IDs.
-Public embeds are not an access control mechanism. Private posts require a different authorized playback path.
+```sh
+pnpm dlx @tgcloud/cli@0.3.0 push lib/ endpoints/ public/
+pnpm dlx @tgcloud/cli@0.3.0 webhook
+```
 
-This milestone deliberately does not modify the existing AWS stack, webhook, Bot keyboards, or AniMan.
-The preview tests public posts only and is not a replacement for the production Bot's authorization checks.
+   Set the resulting tgcloud HTTPS address as the Mini App URL in BotFather. Verify whether the original AWS
+   webhook still works. If it does, leave it in place. If Telegram Serverless takes over the webhook, deploy the
+   relay modules first, then explicitly synchronize the webhook:
+
+```sh
+pnpm dlx @tgcloud/cli@0.3.0 push handlers/
+pnpm dlx @tgcloud/cli@0.3.0 webhook sync
+pnpm dlx @tgcloud/cli@0.3.0 webhook
+```
+
+   The relay forwards the verified raw Telegram update server-to-server to the existing AWS webhook Lambda.
+   This retains the Bot's existing message, callback-query and inline-query handling. Do not use
+   `--drop-pending` or `--force`. The AWS webhook currently returns HTTP 202 even if its internal processing
+   fails; the relay cannot infer successful processing from the response, and exactly-once delivery is not guaranteed.
+
+## Production smoke test and rollback
+
+- Existing bot /start, search, inline queries, callback buttons and video notifications work.
+- Mini App can search a title, choose a registered dub, list published episodes, and open an episode.
+- Try a representative full-length video and a forum topic on Android, iOS and Desktop.
+- The original-post fallback works if playback is not available.
+- Suspended and unknown users are denied; no source-channel IDs, bridge secret or AWS URLs are in browser responses.
+- Selecting an episode after a Publisher reorder re-resolves its current message ID.
+
+If the bot stops handling updates, restore the saved AWS webhook via the Bot API `setWebhook` using the existing
+bot token, without dropping pending updates. Disable Serverless webhook management in BotFather if necessary.
+Confirm `getWebhookInfo` points to AWS and check /start before doing anything else. The exact coexistence/rollback
+behavior of the production BotFather account must be verified by the owner; do not assume tgcloud will preserve
+an externally managed webhook. No data migration is needed. If desired, remove the Mini App URL in BotFather.
+The existing webhook's direct public route predates this feature and should be hardened separately.
 
 ## References
 
