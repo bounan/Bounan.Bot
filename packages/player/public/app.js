@@ -5,6 +5,7 @@ const submit = document.getElementById('submit-button');
 const status = document.getElementById('status');
 const player = document.getElementById('player');
 const fallback = document.getElementById('fallback');
+let originalUrl;
 
 const resolvePost = (link) =>
   new Promise((resolve, reject) => {
@@ -26,7 +27,7 @@ const resolvePost = (link) =>
   });
 
 const renderPost = ({ post, url }) => {
-  fallback.href = url;
+  originalUrl = url;
   fallback.hidden = false;
 
   const script = document.createElement('script');
@@ -36,14 +37,21 @@ const renderPost = ({ post, url }) => {
   script.dataset.width = '100%';
   script.dataset.dark = webApp?.colorScheme === 'dark' ? '1' : '0';
   script.addEventListener('error', () => {
-    status.textContent = 'Widget unavailable. Open the original post.';
+    if (script.isConnected) {
+      status.textContent = 'Widget unavailable. Open the original post.';
+    }
   });
   player.replaceChildren(script);
-  status.textContent = 'Post loaded. If playback is unavailable, open the original.';
+  status.textContent = 'If playback is unavailable, open the original post.';
 };
 
 const openPost = async (link) => {
+  if (submit.disabled) {
+    return;
+  }
+
   submit.disabled = true;
+  originalUrl = undefined;
   fallback.hidden = true;
   player.replaceChildren();
   status.textContent = 'Loading…';
@@ -61,10 +69,15 @@ form.addEventListener('submit', (event) => {
   void openPost(input.value);
 });
 
-fallback.addEventListener('click', (event) => {
+fallback.addEventListener('click', () => {
+  if (!originalUrl) {
+    return;
+  }
+
   if (webApp?.openTelegramLink) {
-    event.preventDefault();
-    webApp.openTelegramLink(fallback.href);
+    webApp.openTelegramLink(originalUrl);
+  } else {
+    window.open(originalUrl, '_blank', 'noopener,noreferrer');
   }
 });
 

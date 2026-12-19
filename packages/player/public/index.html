@@ -17,13 +17,20 @@
       </header>
       <form id="post-form">
         <label for="post-link">Telegram post link</label>
-        <input id="post-link" name="link" type="text" inputmode="url" maxlength="512" required
-          placeholder="https://t.me/group/123" />
+        <input
+          id="post-link"
+          name="link"
+          type="text"
+          inputmode="url"
+          maxlength="512"
+          required
+          placeholder="https://t.me/group/123"
+        />
         <button id="submit-button" type="submit">Open video</button>
       </form>
       <p id="status" role="status" aria-live="polite">Open this preview inside Telegram.</p>
       <section id="player" aria-label="Telegram post"></section>
-      <a id="fallback" hidden target="_blank" rel="noopener noreferrer">Open original in Telegram</a>
+      <button id="fallback" type="button" hidden>Open original in Telegram</button>
     </main>
   </body>
 </html>
