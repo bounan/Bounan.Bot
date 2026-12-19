@@ -1,12 +1,10 @@
 import { EndpointError } from 'sdk';
 
+import { callBot } from '../lib/bridge.js';
 import { parsePostReference } from '../lib/post.js';
 
-export default function resolvePost(input, ctx) {
-  if (!Number.isSafeInteger(ctx?.initData?.user?.id) || ctx.initData.user.id <= 0) {
-    throw new EndpointError('Open this Mini App in Telegram', { code: 'UNAUTHORIZED' });
-  }
-
+export default async function resolvePost(input, ctx) {
+  await callBot({ operation: 'access' }, ctx);
   try {
     return parsePostReference(input?.link);
   } catch {

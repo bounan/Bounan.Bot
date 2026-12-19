@@ -24,6 +24,8 @@
       "entry": [
         "public/app.js",
         "tgcloud/endpoints/*.js",
+        "tgcloud/handlers/*.js",
+        "tgcloud/tasks/*.js",
         "test/**/*.spec.js"
       ],
       "ignoreUnresolved": [

@@ -5,6 +5,7 @@ import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { LoggingFormat } from 'aws-cdk-lib/aws-lambda';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
@@ -45,6 +46,44 @@ export class Stack extends cdk.Stack {
 
     const apiGateway = new apigateway.RestApi(this, 'WebhookApi', {});
     apiGateway.root.addMethod('POST', new apigateway.LambdaIntegration(functions[LambdaHandler.OnWebhook]));
+
+    if (this.node.tryGetContext('enablePlayer') === 'true' || this.node.tryGetContext('enablePlayer') === true) {
+      const readFunction = lambda.Function.fromFunctionName(
+        this,
+        'PlayerReadFunction',
+        cdk.Fn.importValue('bounan:PlayerReadFunctionName'),
+      );
+      const bridgeSecret = ssm.StringParameter.fromSecureStringParameterAttributes(this, 'PlayerBridgeSecret', {
+        parameterName: '/bounan/bot/player/bridge-secret',
+      });
+      const player = new nodejs.NodejsFunction(this, 'PlayerApiHandler', {
+        entry: '../app/src/handlers/on-player/handler.ts',
+        handler: 'handler',
+        runtime: lambda.Runtime.NODEJS_22_X,
+        depsLockFilePath: '../../pnpm-lock.yaml',
+        projectRoot: '../..',
+        bundling: { bundleAwsSDK: true },
+        logGroup,
+        timeout: cdk.Duration.seconds(25),
+        reservedConcurrentExecutions: 3,
+        environment: {
+          PLAYER_SECRET_PARAMETER: bridgeSecret.parameterName,
+          PLAYER_READ_FUNCTION_NAME: readFunction.functionName,
+          PLAYER_WEBHOOK_FUNCTION_NAME: functions[LambdaHandler.OnWebhook].functionName,
+        },
+      });
+      bridgeSecret.grantRead(player);
+      parameter.grantRead(player);
+      tables[Table.Users].grantReadData(player);
+      tables[Table.Library].grantReadData(player);
+      readFunction.grantInvoke(player);
+      functions[LambdaHandler.OnWebhook].grantInvoke(player);
+
+      const playerResource = apiGateway.root.addResource('player');
+      playerResource.addMethod('POST', new apigateway.LambdaIntegration(player));
+      playerResource.addResource('relay').addMethod('POST', new apigateway.LambdaIntegration(player));
+      this.out('PlayerApiUrl', `${apiGateway.url}player`);
+    }
 
     this.out('Config', JSON.stringify(config));
     this.out(
