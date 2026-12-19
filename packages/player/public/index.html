@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bounan Player · Preview</title>
+    <title>Bounan Player</title>
     <link rel="stylesheet" href="./style.css" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script type="module" src="./app.js"></script>
@@ -11,26 +11,42 @@
   <body>
     <main>
       <header>
-        <p class="eyebrow">BOUNAN · PREVIEW</p>
+        <p class="eyebrow">BOUNAN</p>
         <h1>Player</h1>
-        <p>Test playback using a public Telegram video post you are authorized to view.</p>
       </header>
-      <form id="post-form">
-        <label for="post-link">Telegram post link</label>
-        <input
-          id="post-link"
-          name="link"
-          type="text"
-          inputmode="url"
-          maxlength="512"
-          required
-          placeholder="https://t.me/group/123"
-        />
-        <button id="submit-button" type="submit">Open video</button>
+      <form id="search-form">
+        <label for="query">Search anime</label>
+        <input id="query" name="query" type="search" maxlength="120" required placeholder="Anime title" />
+        <button type="submit">Search</button>
       </form>
-      <p id="status" role="status" aria-live="polite">Open this preview inside Telegram.</p>
-      <section id="player" aria-label="Telegram post"></section>
+      <section id="titles" class="choices" aria-label="Search results"></section>
+      <section id="selection" hidden>
+        <h2 id="title"></h2>
+        <label for="dub">Dub</label>
+        <select id="dub" disabled></select>
+        <h3>Published episodes</h3>
+        <div id="episodes" class="episodes"></div>
+        <button id="more" type="button" hidden>Load more</button>
+      </section>
+      <p id="status" role="status" aria-live="polite">Open this Mini App in Telegram.</p>
+      <section id="player" aria-label="Telegram video post"></section>
       <button id="fallback" type="button" hidden>Open original in Telegram</button>
+      <details>
+        <summary>Playback diagnostics</summary>
+        <form id="post-form">
+          <label for="post-link">Public Telegram post link</label>
+          <input
+            id="post-link"
+            name="link"
+            type="text"
+            inputmode="url"
+            maxlength="512"
+            required
+            placeholder="https://t.me/group/123"
+          />
+          <button type="submit">Open post</button>
+        </form>
+      </details>
     </main>
   </body>
 </html>

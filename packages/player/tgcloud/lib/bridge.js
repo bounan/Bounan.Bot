@@ -2,8 +2,13 @@ import { cache, EndpointError, fetch, kv } from 'sdk';
 
 const readConfig = async () => {
   const config = await kv.get('player:bridge');
-  if (!config || !/^https:\/\/[a-zA-Z0-9.-]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com\/[a-zA-Z0-9_-]+\/player$/.test(config.url) ||
-    !/^[a-f0-9]{64}$/.test(config.secret)) {
+  if (
+    !config ||
+    typeof config.url !== 'string' ||
+    !/^https:\/\/[a-zA-Z0-9.-]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com\/[a-zA-Z0-9_-]+\/player$/.test(config.url) ||
+    typeof config.secret !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(config.secret)
+  ) {
     throw new Error('Player bridge is not configured');
   }
   return config;
