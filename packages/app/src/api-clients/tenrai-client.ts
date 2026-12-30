@@ -9,7 +9,12 @@ export const getTenraiAnimePoster = async (myAnimeListId: number): Promise<strin
     const anime = (await response.json()) as {
       data?: { images?: { jpg?: { large_image_url?: string; image_url?: string }; webp?: { image_url?: string } } };
     };
-    return anime.data?.images?.jpg?.large_image_url || anime.data?.images?.jpg?.image_url || anime.data?.images?.webp?.image_url || undefined;
+    return (
+      anime.data?.images?.jpg?.large_image_url ||
+      anime.data?.images?.jpg?.image_url ||
+      anime.data?.images?.webp?.image_url ||
+      undefined
+    );
   } catch {
     return undefined;
   } finally {

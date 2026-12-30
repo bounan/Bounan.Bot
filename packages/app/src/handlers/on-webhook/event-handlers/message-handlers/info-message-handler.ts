@@ -1,8 +1,7 @@
 import type { Message } from '@lightweight-clients/telegram-bot-api-lightweight-client';
 import { sendMessage, sendPhoto } from '@lightweight-clients/telegram-bot-api-lightweight-client';
-
-import { getTenraiAnimePoster } from '../../../../api-clients/cached-tenrai-client';
 import { getShikiAnimeInfo } from '../../../../api-clients/cached-shikimori-client';
+import { getTenraiAnimePoster } from '../../../../api-clients/cached-tenrai-client';
 import { assert } from '../../../../shared/helpers/assert';
 import { logger } from '../../../../shared/logger';
 import { Texts } from '../../../../shared/telegram/texts';
