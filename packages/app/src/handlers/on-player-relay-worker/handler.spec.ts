@@ -1,5 +1,5 @@
 import type { SQSEvent } from 'aws-lambda';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { handler } from './handler';
 
@@ -19,6 +19,7 @@ beforeEach(() => {
   send.mockReset();
   vi.stubEnv('PLAYER_WEBHOOK_FUNCTION_NAME', 'webhook');
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe('player relay worker', () => {
   it('forwards a queued update to the webhook', async () => {

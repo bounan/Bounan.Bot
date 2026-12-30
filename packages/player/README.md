@@ -15,7 +15,8 @@ Optional webhook relay: Telegram Cloud handlers -> /player/relay -> FIFO queue -
 ```
 
 No new database, static catalog, S3, or CDN. Telegram KV stores only one bridge configuration record,
-and cache stores short-lived per-user rate counters. AWS keeps the same secret in a SecureString SSM parameter.
+and cache stores short-lived per-user rate counters. AWS stores the bridge token as a String in the existing
+deploy configuration and includes it in the runtime configuration when the player is enabled.
 The API returns only public post references and display metadata. It refuses unknown or suspended users;
 users must have started the Bot. The verified tgcloud user ID overrides any user ID supplied by the browser.
 Public posts themselves are not private or protected by this authorization.
@@ -43,9 +44,10 @@ from a branch push. Record the current webhook URL before enabling Serverless; i
 1. Review and deploy AniMan branch `feature/player-read-api` in the same AWS account and region as the Bot
    (production workflow uses `eu-north-1`). Its stack exports `bounan:PlayerReadFunctionName`.
    The new function has read-only DynamoDB permissions and does not invoke downloads or publish SNS events.
-2. Generate a random 32-byte secret (64 lowercase hex characters) with `openssl rand -hex 32`.
-   Store it in SSM as a SecureString named `/bounan/bot/player/bridge-secret` in the same region.
-   Do not commit the secret, place it in a frontend asset, or use a CDK output for it.
+2. Generate a random 32-byte token (64 lowercase hex characters) with `openssl rand -hex 32`.
+   Store it as an SSM String named `/bounan/bot/deploy-config/playerBridgeToken`, following the existing
+   deploy configuration. Keep it out of git, frontend assets, logs, and CDK outputs. Anyone with access to
+   the SSM configuration or Telegram bridge KV can read the token.
 3. Set the `ENABLE_PLAYER` variable to `true` in the GitHub `production` environment before deploying.
    The release workflow passes this value to CDK on every production release. Keep it enabled while the
    player or relay is in use. Deploy the Bot with the same context (after dependency install and textgen):
@@ -76,7 +78,7 @@ pnpm dlx @tgcloud/cli@0.3.0 webhook
    briefly be visible to local processes. Do not copy secret-bearing commands into CI logs or issue comments.
 
 ```sh
-# Set PLAYER_API_URL and PLAYER_BRIDGE_SECRET in your local shell securely.
+# Set PLAYER_API_URL and PLAYER_BRIDGE_SECRET in your local shell from the deploy configuration.
 pnpm dlx @tgcloud/cli@0.3.0 run tasks/configureBridge "$(node -e 'process.stdout.write(JSON.stringify({url:process.env.PLAYER_API_URL,secret:process.env.PLAYER_BRIDGE_SECRET}))')"
 unset PLAYER_BRIDGE_SECRET
 ```

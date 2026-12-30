@@ -3,7 +3,8 @@
   "ignore": ["third-party/**"],
   "workspaces": {
     "packages/app": {
-      "entry": ["src/handlers/*/handler.ts", "src/**/*.spec.ts"]
+      "entry": ["src/handlers/*/handler.ts", "src/**/*.spec.ts"],
+      "ignoreDependencies": ["@aws-sdk/client-ssm"]
     },
     "packages/integration-tests": {
       "entry": "tests/**/*.test.ts"

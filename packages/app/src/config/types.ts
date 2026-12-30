@@ -29,6 +29,7 @@ interface DatabaseConfig {
 }
 
 export interface Config {
+  player?: { bridgeToken: string };
   animan: AniManConfig;
   loanApi: LoanApiConfig;
   database: DatabaseConfig;

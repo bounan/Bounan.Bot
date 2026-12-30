@@ -3,7 +3,7 @@ import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 
 import { searchAnime } from '../../api-clients/cached-shikimori-client';
-import { config, initConfig } from '../../config/config';
+import { config } from '../../config/config';
 import { UserStatus } from '../../shared/database/entities/user-status';
 import { docClient } from '../../shared/database/repository';
 import { logger } from '../../shared/logger';
@@ -117,7 +117,6 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
     } catch {
       return response(400, { error: 'Invalid request' });
     }
-    await initConfig();
     if (!(await isActiveUser(request.userId))) {
       return response(403, { error: 'Open the bot with /start first, or contact the owner.' });
     }

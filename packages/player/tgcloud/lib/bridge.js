@@ -38,7 +38,7 @@ export const callBot = async (input, ctx) => {
   if (!Number.isSafeInteger(userId) || userId <= 0) {
     throw new EndpointError('Open this Mini App in Telegram', { code: 'UNAUTHORIZED' });
   }
-  const count = await cache.incr('player:rate:' + userId, 1, { ttl: 60, create: 0 });
+  const count = await cache.incr('player:rate:' + userId, 1, { ttl: 60 });
   if (count > 30) {
     throw new EndpointError('Too many requests. Try again shortly.', { code: 'RATE_LIMITED' });
   }

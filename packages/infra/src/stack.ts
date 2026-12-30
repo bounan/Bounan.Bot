@@ -24,7 +24,9 @@ export class Stack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    const config = getConfig(this, 'bounan:', '/bounan/bot/deploy-config/');
+    const enablePlayer =
+      this.node.tryGetContext('enablePlayer') === 'true' || this.node.tryGetContext('enablePlayer') === true;
+    const config = getConfig(this, 'bounan:', '/bounan/bot/deploy-config/', enablePlayer);
 
     const loanApiFunction = lambda.Function.fromFunctionAttributes(this, 'LoanApiFunction', {
       functionArn: config.loanApiFunctionArn,
@@ -50,15 +52,12 @@ export class Stack extends cdk.Stack {
     const apiGateway = new apigateway.RestApi(this, 'WebhookApi', {});
     apiGateway.root.addMethod('POST', new apigateway.LambdaIntegration(functions[LambdaHandler.OnWebhook]));
 
-    if (this.node.tryGetContext('enablePlayer') === 'true' || this.node.tryGetContext('enablePlayer') === true) {
+    if (enablePlayer) {
       const readFunction = lambda.Function.fromFunctionName(
         this,
         'PlayerReadFunction',
         cdk.Fn.importValue('bounan:PlayerReadFunctionName'),
       );
-      const bridgeSecret = ssm.StringParameter.fromSecureStringParameterAttributes(this, 'PlayerBridgeSecret', {
-        parameterName: '/bounan/bot/player/bridge-secret',
-      });
       const player = new nodejs.NodejsFunction(this, 'PlayerApiHandler', {
         entry: '../app/src/handlers/on-player/handler.ts',
         handler: 'handler',
@@ -69,12 +68,8 @@ export class Stack extends cdk.Stack {
         logGroup,
         timeout: cdk.Duration.seconds(25),
         reservedConcurrentExecutions: 3,
-        environment: {
-          PLAYER_SECRET_PARAMETER: bridgeSecret.parameterName,
-          PLAYER_READ_FUNCTION_NAME: readFunction.functionName,
-        },
+        environment: { PLAYER_READ_FUNCTION_NAME: readFunction.functionName },
       });
-      bridgeSecret.grantRead(player);
       parameter.grantRead(player);
       tables[Table.Users].grantReadData(player);
       tables[Table.Library].grantReadData(player);
@@ -90,9 +85,8 @@ export class Stack extends cdk.Stack {
         logGroup,
         timeout: cdk.Duration.seconds(10),
         reservedConcurrentExecutions: 5,
-        environment: { PLAYER_SECRET_PARAMETER: bridgeSecret.parameterName },
       });
-      bridgeSecret.grantRead(authorizerFunction);
+      parameter.grantRead(authorizerFunction);
       const authorizer = new apigateway.TokenAuthorizer(this, 'PlayerRelayAuthorizer', {
         handler: authorizerFunction,
         resultsCacheTtl: cdk.Duration.seconds(0),
@@ -165,7 +159,7 @@ export class Stack extends cdk.Stack {
       this.out('PlayerApiUrl', `${apiGateway.url}player`);
     }
 
-    this.out('Config', JSON.stringify(config));
+    this.out('Config', JSON.stringify({ ...config, playerBridgeToken: undefined }));
     this.out(
       'SetWebhookUrl',
       `https://api.telegram.org/bot${config.telegramBotToken}/setWebhook?url=${apiGateway.url}`,
@@ -268,6 +262,7 @@ export class Stack extends cdk.Stack {
 
   private saveParameters(tables: Record<Table, dynamodb.Table>, config: Config): ssm.StringParameter {
     const value = {
+      ...(config.playerBridgeToken ? { player: { bridgeToken: config.playerBridgeToken } } : {}),
       animan: {
         getAnimeFunctionName: config.getAnimeFunctionName,
       },
@@ -292,7 +287,7 @@ export class Stack extends cdk.Stack {
       assets: {
         studioLogosUrl: config.studioLogosUrl,
       },
-    } as Required<RuntimeConfig>;
+    } satisfies RuntimeConfig;
 
     return new ssm.StringParameter(this, '/bounan/bot/runtime-config', {
       parameterName: '/bounan/bot/runtime-config',
