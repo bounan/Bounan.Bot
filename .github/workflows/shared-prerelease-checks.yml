@@ -37,6 +37,7 @@ jobs:
           base: ${{ github.ref }}
           filters: |
             code:
+              - '.github/workflows/**'
               - 'packages/**'
               - 'third-party/common'
               - '.gitmodules'

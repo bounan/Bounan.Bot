@@ -49,7 +49,7 @@ jobs:
           cache: "pnpm"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter infra...
+        run: pnpm install --frozen-lockfile
 
       - name: Generate Telegram texts
         run: pnpm run textgen
