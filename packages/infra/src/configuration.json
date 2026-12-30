@@ -4,6 +4,7 @@
   "telegramBotToken": "",
   "telegramBotVideoChatId": "",
   "telegramBotPublisherGroupName": "",
+  "playerBridgeToken": "",
   "getAnimeFunctionName": "",
   "videoDownloadedTopicArn": "",
   "retriesMax": "1",

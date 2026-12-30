@@ -1,0 +1,14 @@
+{
+  "static": {
+    "source": "public",
+    "headers": [
+      {
+        "path": "/*",
+        "set": {
+          "Referrer-Policy": "no-referrer",
+          "X-Content-Type-Options": "nosniff"
+        }
+      }
+    ]
+  }
+}

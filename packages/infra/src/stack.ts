@@ -3,11 +3,15 @@ import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as cw from 'aws-cdk-lib/aws-cloudwatch';
 import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { LoggingFormat } from 'aws-cdk-lib/aws-lambda';
+import * as sources from 'aws-cdk-lib/aws-lambda-event-sources';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { LlrtFunction } from 'cdk-lambda-llrt';
 import type { Construct } from 'constructs';
@@ -20,7 +24,9 @@ export class Stack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    const config = getConfig(this, 'bounan:', '/bounan/bot/deploy-config/');
+    const enablePlayer =
+      this.node.tryGetContext('enablePlayer') === 'true' || this.node.tryGetContext('enablePlayer') === true;
+    const config = getConfig(this, 'bounan:', '/bounan/bot/deploy-config/', enablePlayer);
 
     const loanApiFunction = lambda.Function.fromFunctionAttributes(this, 'LoanApiFunction', {
       functionArn: config.loanApiFunctionArn,
@@ -46,7 +52,114 @@ export class Stack extends cdk.Stack {
     const apiGateway = new apigateway.RestApi(this, 'WebhookApi', {});
     apiGateway.root.addMethod('POST', new apigateway.LambdaIntegration(functions[LambdaHandler.OnWebhook]));
 
-    this.out('Config', JSON.stringify(config));
+    if (enablePlayer) {
+      const readFunction = lambda.Function.fromFunctionName(
+        this,
+        'PlayerReadFunction',
+        cdk.Fn.importValue('bounan:PlayerReadFunctionName'),
+      );
+      const player = new nodejs.NodejsFunction(this, 'PlayerApiHandler', {
+        entry: '../app/src/handlers/on-player/handler.ts',
+        handler: 'handler',
+        runtime: lambda.Runtime.NODEJS_22_X,
+        depsLockFilePath: '../../pnpm-lock.yaml',
+        projectRoot: '../..',
+        bundling: { bundleAwsSDK: true },
+        logGroup,
+        timeout: cdk.Duration.seconds(25),
+        reservedConcurrentExecutions: 3,
+        environment: { PLAYER_READ_FUNCTION_NAME: readFunction.functionName },
+      });
+      parameter.grantRead(player);
+      tables[Table.Users].grantReadData(player);
+      tables[Table.Library].grantReadData(player);
+      readFunction.grantInvoke(player);
+
+      const authorizerFunction = new nodejs.NodejsFunction(this, 'PlayerRelayAuthorizerHandler', {
+        entry: '../app/src/handlers/on-player-authorizer/handler.ts',
+        handler: 'handler',
+        runtime: lambda.Runtime.NODEJS_22_X,
+        depsLockFilePath: '../../pnpm-lock.yaml',
+        projectRoot: '../..',
+        bundling: { bundleAwsSDK: true },
+        logGroup,
+        timeout: cdk.Duration.seconds(10),
+        reservedConcurrentExecutions: 5,
+      });
+      parameter.grantRead(authorizerFunction);
+      const authorizer = new apigateway.TokenAuthorizer(this, 'PlayerRelayAuthorizer', {
+        handler: authorizerFunction,
+        resultsCacheTtl: cdk.Duration.seconds(0),
+      });
+
+      const deadLetters = new sqs.Queue(this, 'PlayerRelayDeadLetters', { fifo: true });
+      const queue = new sqs.Queue(this, 'PlayerRelayQueue', {
+        fifo: true,
+        visibilityTimeout: cdk.Duration.minutes(6),
+        deadLetterQueue: { queue: deadLetters, maxReceiveCount: 5 },
+      });
+      const worker = new nodejs.NodejsFunction(this, 'PlayerRelayWorker', {
+        entry: '../app/src/handlers/on-player-relay-worker/handler.ts',
+        handler: 'handler',
+        runtime: lambda.Runtime.NODEJS_22_X,
+        depsLockFilePath: '../../pnpm-lock.yaml',
+        projectRoot: '../..',
+        bundling: { bundleAwsSDK: true },
+        logGroup,
+        timeout: cdk.Duration.seconds(60),
+        reservedConcurrentExecutions: 2,
+        environment: { PLAYER_WEBHOOK_FUNCTION_NAME: functions[LambdaHandler.OnWebhook].functionName },
+      });
+      functions[LambdaHandler.OnWebhook].grantInvoke(worker);
+      worker.addEventSource(new sources.SqsEventSource(queue, { batchSize: 1 }));
+
+      const gatewayRole = new iam.Role(this, 'PlayerRelayGatewayRole', {
+        assumedBy: new iam.ServicePrincipal('apigateway.amazonaws.com'),
+      });
+      queue.grantSendMessages(gatewayRole);
+      const relayIntegration = new apigateway.AwsIntegration({
+        service: 'sqs',
+        path: `${this.account}/${queue.queueName}`,
+        integrationHttpMethod: 'POST',
+        options: {
+          credentialsRole: gatewayRole,
+          passthroughBehavior: apigateway.PassthroughBehavior.NEVER,
+          requestParameters: { 'integration.request.header.Content-Type': "'application/x-www-form-urlencoded'" },
+          requestTemplates: {
+            'application/json':
+              'Action=SendMessage&MessageBody=$util.urlEncode($input.body)&MessageGroupId=telegram&MessageDeduplicationId=$util.parseJson($input.body).update_id',
+          },
+          integrationResponses: [
+            { statusCode: '202', selectionPattern: '2\\d{2}', responseTemplates: { 'application/json': '{}' } },
+            { statusCode: '502', responseTemplates: { 'application/json': '{}' } },
+          ],
+        },
+      });
+      const relayModel = apiGateway.addModel('PlayerRelayUpdate', {
+        contentType: 'application/json',
+        schema: {
+          type: apigateway.JsonSchemaType.OBJECT,
+          required: ['update_id'],
+          properties: { update_id: { type: apigateway.JsonSchemaType.INTEGER, minimum: 0 } },
+        },
+      });
+      const relayValidator = new apigateway.RequestValidator(this, 'PlayerRelayValidator', {
+        restApi: apiGateway,
+        validateRequestBody: true,
+      });
+
+      const playerResource = apiGateway.root.addResource('player');
+      playerResource.addMethod('POST', new apigateway.LambdaIntegration(player));
+      playerResource.addResource('relay').addMethod('POST', relayIntegration, {
+        authorizer,
+        requestValidator: relayValidator,
+        requestModels: { 'application/json': relayModel },
+        methodResponses: [{ statusCode: '202' }, { statusCode: '502' }],
+      });
+      this.out('PlayerApiUrl', `${apiGateway.url}player`);
+    }
+
+    this.out('Config', JSON.stringify({ ...config, playerBridgeToken: undefined }));
     this.out(
       'SetWebhookUrl',
       `https://api.telegram.org/bot${config.telegramBotToken}/setWebhook?url=${apiGateway.url}`,
@@ -149,6 +262,7 @@ export class Stack extends cdk.Stack {
 
   private saveParameters(tables: Record<Table, dynamodb.Table>, config: Config): ssm.StringParameter {
     const value = {
+      ...(config.playerBridgeToken ? { player: { bridgeToken: config.playerBridgeToken } } : {}),
       animan: {
         getAnimeFunctionName: config.getAnimeFunctionName,
       },
@@ -173,7 +287,7 @@ export class Stack extends cdk.Stack {
       assets: {
         studioLogosUrl: config.studioLogosUrl,
       },
-    } as Required<RuntimeConfig>;
+    } satisfies RuntimeConfig;
 
     return new ssm.StringParameter(this, '/bounan/bot/runtime-config', {
       parameterName: '/bounan/bot/runtime-config',

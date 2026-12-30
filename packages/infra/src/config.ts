@@ -11,6 +11,7 @@ export interface Config {
   telegramBotToken: string;
   telegramBotVideoChatId: string;
   telegramBotPublisherGroupName: string;
+  playerBridgeToken?: string;
 
   getAnimeFunctionName: string;
   videoDownloadedTopicArn: string;
@@ -20,13 +21,14 @@ export interface Config {
   studioLogosUrl: string;
 }
 
-export const getConfig = (stack: cdk.Stack, cfnPrefix: string, ssmPrefix: string): Config => ({
+export const getConfig = (stack: cdk.Stack, cfnPrefix: string, ssmPrefix: string, enablePlayer = false): Config => ({
   alertEmail: getCfnValue('alertEmail', cfnPrefix, ExportNames.AlertEmail, configFile),
   loanApiFunctionArn: getCfnValue('loanApiFunctionArn', cfnPrefix, ExportNames.LoanApiFunctionArn, configFile),
 
   telegramBotToken: getSsmValue(stack, ssmPrefix, 'telegramBotToken', configFile),
   telegramBotVideoChatId: getSsmValue(stack, ssmPrefix, 'telegramBotVideoChatId', configFile),
   telegramBotPublisherGroupName: getSsmValue(stack, ssmPrefix, 'telegramBotPublisherGroupName', configFile),
+  playerBridgeToken: enablePlayer ? getSsmValue(stack, ssmPrefix, 'playerBridgeToken', configFile) : undefined,
 
   getAnimeFunctionName: getCfnValue('getAnimeFunctionName', cfnPrefix, ExportNames.GetAnimeFunctionName, configFile),
   videoDownloadedTopicArn: getCfnValue(
