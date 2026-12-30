@@ -198,9 +198,6 @@ catalogs:
     '@biomejs/biome':
       specifier: 2.6.12
       version: 2.6.12
-    '@lightweight-clients/jikan-api-lightweight-client':
-      specifier: 4.0.2
-      version: 4.0.2
     '@lightweight-clients/shikimori-graphql-api-lightweight-client':
       specifier: 1.2.0
       version: 1.2.0
@@ -293,9 +290,6 @@ importers:
       '@aws-sdk/lib-dynamodb':
         specifier: 'catalog:'
         version: 3.1197.0
-      '@lightweight-clients/jikan-api-lightweight-client':
-        specifier: 'catalog:'
-        version: 4.0.2
       '@lightweight-clients/shikimori-graphql-api-lightweight-client':
         specifier: 'catalog:'
         version: 1.2.0
@@ -566,9 +560,6 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
-  '@lightweight-clients/jikan-api-lightweight-client@4.0.2':
-    resolution: {integrity: sha512-L3YTZwzloJ6ovN3avG6tVY2hrkXsCuSkZoUZjEuxzmq3LMMSy/vP+BOzdO5eRIjBTF/1VDs+UYIbWhpgGqiWUw==}
 
   '@lightweight-clients/shikimori-graphql-api-lightweight-client@1.2.0':
     resolution: {integrity: sha512-Omw+3Ucap6lJSolrUhmVY8P5IebXRu9wJcC/3CEZpN2gwDNeU+ddyxeuDfsPuuVn/Db4lxFmmxRZ3Lq2T6Wheg==}
@@ -1905,8 +1896,6 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  '@lightweight-clients/jikan-api-lightweight-client@4.0.2': {}
 
   '@lightweight-clients/shikimori-graphql-api-lightweight-client@1.2.0': {}
 

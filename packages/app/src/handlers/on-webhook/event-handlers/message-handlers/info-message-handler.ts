@@ -1,8 +1,7 @@
 import type { Message } from '@lightweight-clients/telegram-bot-api-lightweight-client';
 import { sendMessage, sendPhoto } from '@lightweight-clients/telegram-bot-api-lightweight-client';
-
-import { getJikanAnimePoster } from '../../../../api-clients/cached-jikan-client';
 import { getShikiAnimeInfo } from '../../../../api-clients/cached-shikimori-client';
+import { getTenraiAnimePoster } from '../../../../api-clients/cached-tenrai-client';
 import { assert } from '../../../../shared/helpers/assert';
 import { logger } from '../../../../shared/logger';
 import { Texts } from '../../../../shared/telegram/texts';
@@ -45,32 +44,48 @@ const handler: MessageHandler = async (message) => {
     .filter(Boolean)
     .join('\n');
 
-  const poster = anime.poster?.originalUrl ?? (await getJikanAnimePoster(commandDto.myAnimeListId));
-  if (!poster) {
-    throw new Error('Anime poster not found');
+  const poster = anime.poster?.originalUrl || (await getTenraiAnimePoster(commandDto.myAnimeListId));
+  const replyMarkup = {
+    inline_keyboard: [
+      [
+        {
+          text: Texts.Button__Watch,
+          switch_inline_query_current_chat: new DubsCommandDto(anime.id).toString(),
+        },
+        {
+          text: Texts.Button__Franchise,
+          switch_inline_query_current_chat: new RelatedCommandDto(anime.id).toString(),
+        },
+      ],
+    ],
+  };
+
+  let photoSent = false;
+  if (poster) {
+    try {
+      const result = await sendPhoto({
+        chat_id: message.chat.id,
+        photo: poster,
+        caption,
+        parse_mode: 'HTML',
+        reply_markup: replyMarkup,
+      });
+      photoSent = result.ok;
+      if (!result.ok) logger.warn('Failed to send anime poster', result);
+    } catch (error) {
+      logger.warn('Failed to send anime poster', error);
+    }
   }
 
-  const result = await sendPhoto({
-    chat_id: message.chat.id,
-    photo: poster,
-    caption: caption,
-    parse_mode: 'HTML',
-    reply_markup: {
-      inline_keyboard: [
-        [
-          {
-            text: Texts.Button__Watch,
-            switch_inline_query_current_chat: new DubsCommandDto(anime.id).toString(),
-          },
-          {
-            text: Texts.Button__Franchise,
-            switch_inline_query_current_chat: new RelatedCommandDto(anime.id).toString(),
-          },
-        ],
-      ],
-    },
-  });
-  assert(result.ok, () => JSON.stringify(result));
+  if (!photoSent) {
+    const result = await sendMessage({
+      chat_id: message.chat.id,
+      text: caption,
+      parse_mode: 'HTML',
+      reply_markup: replyMarkup,
+    });
+    assert(result.ok, () => JSON.stringify(result));
+  }
 
   logger.info('Info message sent');
 };
