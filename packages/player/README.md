@@ -11,7 +11,7 @@ Mini App -> Telegram Serverless RPC -> Bot API /player -> existing Users and Lib
                                                       -> Shikimori (existing search client)
                                                       -> AniMan PlayerRead Lambda -> existing Videos table
 Mini App -> Telegram Post Widget (public video, no video traffic through AWS)
-Optional webhook relay: Telegram Cloud handlers -> /player/relay -> existing AWS webhook Lambda
+Optional webhook relay: Telegram Cloud handlers -> /player/relay -> FIFO queue -> worker -> AWS webhook Lambda
 ```
 
 No new database, static catalog, S3, or CDN. Telegram KV stores only one bridge configuration record,
@@ -46,7 +46,9 @@ from a branch push. Record the current webhook URL before enabling Serverless; i
 2. Generate a random 32-byte secret (64 lowercase hex characters) with `openssl rand -hex 32`.
    Store it in SSM as a SecureString named `/bounan/bot/player/bridge-secret` in the same region.
    Do not commit the secret, place it in a frontend asset, or use a CDK output for it.
-3. Deploy the Bot with the opt-in context (from the repository root, after dependency install and textgen):
+3. Set the `ENABLE_PLAYER` variable to `true` in the GitHub `production` environment before deploying.
+   The release workflow passes this value to CDK on every production release. Keep it enabled while the
+   player or relay is in use. Deploy the Bot with the same context (after dependency install and textgen):
 
 ```sh
 pnpm --filter infra cdk:diff -c enablePlayer=true
@@ -55,8 +57,8 @@ pnpm --filter infra cdk:deploy -c enablePlayer=true --require-approval broadenin
 
 Review the diff before approving. Record the `PlayerApiUrl` output (ends with `/player`).
 The new routes are authenticated with the bridge secret. The existing root webhook route is unchanged.
-Keep the same context on subsequent CDK deployments or CloudFormation will remove the player routes.
-Set it persistently in the approved production deployment configuration after validation.
+Disabling `ENABLE_PLAYER` removes the routes and queue. Drain the queue and restore the original webhook
+before disabling it.
 
 4. In BotFather, enable Serverless for the production bot and obtain the separate CLI access token.
    Save the current AWS webhook URL first (Bot API getWebhookInfo). Do not share either token in chat or git.
@@ -96,7 +98,10 @@ pnpm dlx @tgcloud/cli@0.3.0 webhook sync
 pnpm dlx @tgcloud/cli@0.3.0 webhook
 ```
 
-The relay forwards the verified raw Telegram update server-to-server to the existing AWS webhook Lambda.
+The relay authorizes requests at API Gateway and queues updates independently of catalog requests.
+The worker forwards queued updates to the existing AWS webhook Lambda. FIFO deduplication uses the Telegram
+update ID within the SQS five-minute deduplication window. Monitor the dead-letter queue for failed deliveries.
+Delivery can repeat after the deduplication window or an uncertain worker invocation outcome.
 This retains the Bot's existing message, callback-query and inline-query handling. Do not use
 `--drop-pending` or `--force`. The AWS webhook currently returns HTTP 202 even if its internal processing
 fails; the relay cannot infer successful processing from the response, and exactly-once delivery is not guaranteed.

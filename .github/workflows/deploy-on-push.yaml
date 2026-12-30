@@ -61,4 +61,6 @@ jobs:
           aws-region: eu-north-1
 
       - name: Perform release
-        run: pnpm run cdk:deploy --require-approval broadening
+        env:
+          ENABLE_PLAYER: ${{ vars.ENABLE_PLAYER || 'false' }}
+        run: pnpm run cdk:deploy -c enablePlayer="$ENABLE_PLAYER" --require-approval broadening

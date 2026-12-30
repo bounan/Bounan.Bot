@@ -1,6 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 
@@ -10,32 +8,16 @@ import { UserStatus } from '../../shared/database/entities/user-status';
 import { docClient } from '../../shared/database/repository';
 import { logger } from '../../shared/logger';
 import { getRegisteredDubs } from '../library-repository';
+import { isValidPlayerToken } from './auth';
 import type { PlayerRequest } from './request';
-import { parsePlayerRequest, parseRelayUpdate } from './request';
+import { parsePlayerRequest } from './request';
 
 type ReadRequest = { myAnimeListId: number; dub: string; episode?: number; after?: number };
 type PublishedEpisode = { episode: number; threadId: number; messageId: number };
 type ReadResult = { episodes: PublishedEpisode[]; next?: number };
 
-const ssm = new SSMClient();
 const lambda = new LambdaClient();
 const decoder = new TextDecoder();
-let cachedSecret: { value: string; expires: number } | undefined;
-
-const getSecret = async (): Promise<string> => {
-  if (cachedSecret && cachedSecret.expires > Date.now()) {
-    return cachedSecret.value;
-  }
-  const result = await ssm.send(
-    new GetParameterCommand({ Name: process.env.PLAYER_SECRET_PARAMETER, WithDecryption: true }),
-  );
-  const value = result.Parameter?.Value;
-  if (!value || !/^[a-f0-9]{64}$/.test(value)) {
-    throw new Error('Player bridge secret is not configured');
-  }
-  cachedSecret = { value, expires: Date.now() + 60_000 };
-  return value;
-};
 
 const response = (statusCode: number, body: unknown): APIGatewayProxyResult => ({
   statusCode,
@@ -45,14 +27,6 @@ const response = (statusCode: number, body: unknown): APIGatewayProxyResult => (
 
 const getHeader = (event: APIGatewayProxyEvent, name: string): string | undefined =>
   Object.entries(event.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
-
-const isAuthorized = async (event: APIGatewayProxyEvent): Promise<boolean> => {
-  const token = getHeader(event, 'authorization');
-  if (!token || !/^Bearer [a-f0-9]{64}$/.test(token)) {
-    return false;
-  }
-  return timingSafeEqual(Buffer.from(token.slice(7)), Buffer.from(await getSecret()));
-};
 
 const isActiveUser = async (userId: number): Promise<boolean> => {
   const result = await docClient.send(
@@ -123,7 +97,7 @@ const execute = async (request: PlayerRequest): Promise<unknown> => {
 
 export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
   try {
-    if (!(await isAuthorized(event))) {
+    if (!(await isValidPlayerToken(getHeader(event, 'authorization')))) {
       return response(401, { error: 'Unauthorized' });
     }
     if (!event.body || event.body.length > 128_000 || event.isBase64Encoded) {
@@ -135,23 +109,6 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
       input = JSON.parse(event.body);
     } catch {
       return response(400, { error: 'Invalid JSON' });
-    }
-
-    if (event.resource === '/player/relay') {
-      let update: Record<string, unknown>;
-      try {
-        update = parseRelayUpdate(input);
-      } catch {
-        return response(400, { error: 'Invalid update' });
-      }
-      const functionName = process.env.PLAYER_WEBHOOK_FUNCTION_NAME;
-      if (!functionName) {
-        throw new Error('Webhook function is not configured');
-      }
-      const result = await invoke<{ statusCode: number }>(functionName, {
-        body: JSON.stringify(update),
-      });
-      return response(result.statusCode === 202 ? 202 : 502, {});
     }
 
     let request: PlayerRequest;
