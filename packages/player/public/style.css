@@ -77,7 +77,7 @@ select:disabled {
   margin-bottom: 12px;
 }
 
-.episodes button[aria-pressed='true'] {
+.episodes button[aria-pressed="true"] {
   outline: 2px solid currentColor;
   outline-offset: -4px;
 }

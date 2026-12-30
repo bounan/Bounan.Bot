@@ -53,10 +53,10 @@ pnpm --filter infra cdk:diff -c enablePlayer=true
 pnpm --filter infra cdk:deploy -c enablePlayer=true --require-approval broadening
 ```
 
-   Review the diff before approving. Record the `PlayerApiUrl` output (ends with `/player`).
-   The new routes are authenticated with the bridge secret. The existing root webhook route is unchanged.
-   Keep the same context on subsequent CDK deployments or CloudFormation will remove the player routes.
-   Set it persistently in the approved production deployment configuration after validation.
+Review the diff before approving. Record the `PlayerApiUrl` output (ends with `/player`).
+The new routes are authenticated with the bridge secret. The existing root webhook route is unchanged.
+Keep the same context on subsequent CDK deployments or CloudFormation will remove the player routes.
+Set it persistently in the approved production deployment configuration after validation.
 
 4. In BotFather, enable Serverless for the production bot and obtain the separate CLI access token.
    Save the current AWS webhook URL first (Bot API getWebhookInfo). Do not share either token in chat or git.
@@ -86,9 +86,9 @@ pnpm dlx @tgcloud/cli@0.3.0 push lib/ endpoints/ public/
 pnpm dlx @tgcloud/cli@0.3.0 webhook
 ```
 
-   Set the resulting tgcloud HTTPS address as the Mini App URL in BotFather. Verify whether the original AWS
-   webhook still works. If it does, leave it in place. If Telegram Serverless takes over the webhook, deploy the
-   relay modules first, then explicitly synchronize the webhook:
+Set the resulting tgcloud HTTPS address as the Mini App URL in BotFather. Verify whether the original AWS
+webhook still works. If it does, leave it in place. If Telegram Serverless takes over the webhook, deploy the
+relay modules first, then explicitly synchronize the webhook:
 
 ```sh
 pnpm dlx @tgcloud/cli@0.3.0 push handlers/
@@ -96,10 +96,10 @@ pnpm dlx @tgcloud/cli@0.3.0 webhook sync
 pnpm dlx @tgcloud/cli@0.3.0 webhook
 ```
 
-   The relay forwards the verified raw Telegram update server-to-server to the existing AWS webhook Lambda.
-   This retains the Bot's existing message, callback-query and inline-query handling. Do not use
-   `--drop-pending` or `--force`. The AWS webhook currently returns HTTP 202 even if its internal processing
-   fails; the relay cannot infer successful processing from the response, and exactly-once delivery is not guaranteed.
+The relay forwards the verified raw Telegram update server-to-server to the existing AWS webhook Lambda.
+This retains the Bot's existing message, callback-query and inline-query handling. Do not use
+`--drop-pending` or `--force`. The AWS webhook currently returns HTTP 202 even if its internal processing
+fails; the relay cannot infer successful processing from the response, and exactly-once delivery is not guaranteed.
 
 ## Production smoke test and rollback
 

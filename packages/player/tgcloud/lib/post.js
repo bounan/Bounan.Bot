@@ -1,6 +1,8 @@
 const username = '[a-zA-Z][a-zA-Z0-9_]{3,31}';
 const id = '[1-9][0-9]{0,9}';
-const linkPattern = new RegExp('^https://t\\.me/(?:s/)?(' + username + ')/(?:(' + id + ')/)?(' + id + ')(?:\\?[^#\\s]*)?$');
+const linkPattern = new RegExp(
+  '^https://t\\.me/(?:s/)?(' + username + ')/(?:(' + id + ')/)?(' + id + ')(?:\\?[^#\\s]*)?$',
+);
 const startPattern = new RegExp('^p_(' + username + ')_(' + id + ')$');
 
 const validateId = (value) => {
