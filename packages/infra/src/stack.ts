@@ -46,11 +46,7 @@ export class Stack extends cdk.Stack {
     const apiGateway = new apigateway.RestApi(this, 'WebhookApi', {});
     apiGateway.root.addMethod('POST', new apigateway.LambdaIntegration(functions[LambdaHandler.OnWebhook]));
 
-    this.out('Config', JSON.stringify(config));
-    this.out(
-      'SetWebhookUrl',
-      `https://api.telegram.org/bot${config.telegramBotToken}/setWebhook?url=${apiGateway.url}`,
-    );
+    this.out('WebhookUrl', apiGateway.url);
   }
 
   private get isStage(): boolean {
